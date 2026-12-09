@@ -33,8 +33,19 @@ class AuthViewModel(private val repository: RepositoriAuth) : ViewModel() {
     }
 
     fun register(username: String, email: String, password: String) {
-        if (username.isBlank() || email.isBlank() || password.isBlank()) {
-            uiState = AuthUiState(error = "Semua kolom wajib diisi")
+        val hurufAngka = Regex("[A-Za-z0-9]+")
+        val formatGmail = Regex("[A-Za-z0-9]+@gmail\\.com", RegexOption.IGNORE_CASE)
+        val error = when {
+            username.isBlank() || email.isBlank() || password.isBlank() -> "Semua kolom wajib diisi"
+            !hurufAngka.matches(username.trim()) -> "Username hanya boleh huruf dan angka"
+            username.trim().length < 3 -> "Username minimal 3 karakter"
+            !formatGmail.matches(email.trim()) -> "Email harus @gmail.com tanpa simbol"
+            !hurufAngka.matches(password) -> "Password hanya boleh huruf dan angka"
+            password.length < 8 -> "Password minimal 8 karakter"
+            else -> null
+        }
+        if (error != null) {
+            uiState = AuthUiState(error = error)
             return
         }
         viewModelScope.launch {

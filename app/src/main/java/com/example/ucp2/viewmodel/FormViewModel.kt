@@ -12,6 +12,7 @@ import kotlinx.coroutines.launch
 import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.Date
 
 data class FormUiState(
     val nama: String = "",
@@ -25,7 +26,6 @@ data class FormUiState(
     val saved: Boolean = false
 )
 
-/** Dipakai bersama oleh EntryViewModel (id = null) dan EditViewModel. */
 abstract class FormViewModel(
     private val repository: RepositoriHewan,
     private val id: Int?
@@ -54,14 +54,19 @@ abstract class FormViewModel(
         uiState = newState.copy(error = null)
     }
 
-    // Validasi di aplikasi, karena route hewan di backend belum memakai validator
     fun save() {
         val form = uiState
         val harga = form.harga.toIntOrNull()
+        val hanyaHuruf = Regex("""[\p{L} ]+""")
+        val formatNama = Regex("""(?=.*\p{L})[\p{L}0-9 ]+""")
+        val hariIni = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
         val error = when {
             form.nama.isBlank() -> "Nama hewan wajib diisi"
+            !formatNama.matches(form.nama.trim()) -> "Nama harus mengandung huruf dan tanpa simbol"
             form.jenis.isBlank() -> "Jenis wajib diisi"
-            !isValidDate(form.tanggalLahir) -> "Format tanggal salah (YYYY-MM-DD)"
+            !hanyaHuruf.matches(form.jenis.trim()) -> "Jenis hanya boleh huruf"
+            !isValidDate(form.tanggalLahir) -> "Tanggal lahir wajib dipilih"
+            form.tanggalLahir != hariIni -> "Tanggal lahir tidak boleh melebihi hari ini"
             harga == null || harga <= 0 -> "Harga harus angka lebih dari 0"
             else -> null
         }
@@ -75,6 +80,21 @@ abstract class FormViewModel(
         )
         viewModelScope.launch {
             uiState = uiState.copy(loading = true, error = null)
+
+            // Tolak nama yang sudah dipakai hewan lain
+            when (val daftar = repository.getAll()) {
+                is ApiResult.Error -> {
+                    uiState = uiState.copy(loading = false, error = daftar.message)
+                    return@launch
+                }
+                is ApiResult.Success -> if (daftar.data.any {
+                        it.id != id && it.nama.trim().equals(request.nama, ignoreCase = true)
+                    }) {
+                    uiState = uiState.copy(loading = false, error = "Nama hewan sudah ada")
+                    return@launch
+                }
+            }
+
             val result = if (id == null) repository.create(request) else repository.update(id, request)
             when (result) {
                 is ApiResult.Success -> uiState = uiState.copy(loading = false, saved = true)

@@ -1,8 +1,5 @@
 package com.example.ucp2.view
 
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.ucp2.viewmodel.PenyediaViewModel
-import com.example.ucp2.viewmodel.FormViewModel
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -12,6 +9,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.example.ucp2.viewmodel.FormViewModel
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 @Composable
 fun FormHewan(judul: String, viewModel: FormViewModel, onBack: () -> Unit) {
@@ -24,10 +26,7 @@ fun FormHewan(judul: String, viewModel: FormViewModel, onBack: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         TextButton(onClick = onBack) { Text("< Kembali") }
-        Text(
-            judul,
-            style = MaterialTheme.typography.headlineMedium
-        )
+        Text(judul, style = MaterialTheme.typography.headlineMedium)
         OutlinedTextField(
             value = state.nama, onValueChange = { viewModel.onChange(state.copy(nama = it)) },
             label = { Text("Nama") }, singleLine = true, modifier = Modifier.fillMaxWidth()
@@ -37,12 +36,7 @@ fun FormHewan(judul: String, viewModel: FormViewModel, onBack: () -> Unit) {
             label = { Text("Jenis (sapi, kambing, ...)") },
             singleLine = true, modifier = Modifier.fillMaxWidth()
         )
-        OutlinedTextField(
-            value = state.tanggalLahir,
-            onValueChange = { viewModel.onChange(state.copy(tanggalLahir = it)) },
-            label = { Text("Tanggal lahir (YYYY-MM-DD)") },
-            singleLine = true, modifier = Modifier.fillMaxWidth()
-        )
+        PilihTanggal(state.tanggalLahir) { viewModel.onChange(state.copy(tanggalLahir = it)) }
         OutlinedTextField(
             value = state.harga, onValueChange = { viewModel.onChange(state.copy(harga = it)) },
             label = { Text("Harga") },
@@ -63,5 +57,43 @@ fun FormHewan(judul: String, viewModel: FormViewModel, onBack: () -> Unit) {
             onClick = viewModel::save,
             enabled = !state.loading && !state.loadFailed, modifier = Modifier.fillMaxWidth()
         ) { Text(if (state.loading) "Memproses..." else "Simpan") }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PilihTanggal(value: String, onChange: (String) -> Unit) {
+    var buka by remember { mutableStateOf(false) }
+
+    OutlinedButton(onClick = { buka = true }, modifier = Modifier.fillMaxWidth()) {
+        Text(if (value.isBlank()) "Pilih tanggal lahir" else "Tanggal lahir: $value")
+    }
+
+    if (buka) {
+        // DatePicker memakai waktu UTC
+        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+            .apply { timeZone = TimeZone.getTimeZone("UTC") }
+        val hariIni = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        val pickerState = rememberDatePickerState(
+            initialSelectedDateMillis = if (value.isBlank()) null else format.parse(value)?.time,
+            selectableDates = object : SelectableDates {
+                override fun isSelectableDate(utcTimeMillis: Long) =
+                    format.format(Date(utcTimeMillis)) == hariIni
+
+                override fun isSelectableYear(year: Int) = year <= hariIni.take(4).toInt()
+            }
+        )
+        DatePickerDialog(
+            onDismissRequest = { buka = false },
+            confirmButton = {
+                TextButton(onClick = {
+                    pickerState.selectedDateMillis?.let { onChange(format.format(Date(it))) }
+                    buka = false
+                }) { Text("Pilih") }
+            },
+            dismissButton = { TextButton(onClick = { buka = false }) { Text("Batal") } }
+        ) {
+            DatePicker(state = pickerState)
+        }
     }
 }
